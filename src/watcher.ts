@@ -64,7 +64,12 @@ export const FAILURES_BEFORE_NOTICE = 3;
 /** A network error (timeout, reset, DNS) is usually a blip that heals itself: it needs this many failures (~10 min at 30 s) before it wakes the agent. */
 export const NETWORK_FAILURES_BEFORE_NOTICE = 20;
 const NETWORK_ERROR = /connectex|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|timed out|i\/o timeout|network is unreachable/i;
-const noticeAfter = (error?: string) => error && NETWORK_ERROR.test(error) ? NETWORK_FAILURES_BEFORE_NOTICE : FAILURES_BEFORE_NOTICE;
+/** GitHub's API rate limit resets within the hour by itself: only a limit still hit past that (~70 min at 30 s) wakes the agent. */
+export const RATE_LIMIT_FAILURES_BEFORE_NOTICE = 140;
+const RATE_LIMIT_ERROR = /rate limit (?:already )?exceeded|secondary rate limit/i;
+const noticeAfter = (error?: string) => !error ? FAILURES_BEFORE_NOTICE
+  : RATE_LIMIT_ERROR.test(error) ? RATE_LIMIT_FAILURES_BEFORE_NOTICE
+  : NETWORK_ERROR.test(error) ? NETWORK_FAILURES_BEFORE_NOTICE : FAILURES_BEFORE_NOTICE;
 /** A candidate waits for a delivery at most this long, then goes out as a quiet notice (no model turn). */
 export const HELD_MAX_AGE_MS = 30 * 60_000;
 

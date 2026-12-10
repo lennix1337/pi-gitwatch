@@ -6,7 +6,7 @@ import { gitRunner } from '../src/autowatch.ts';
 import { cleanupLines } from '../src/cleanup.ts';
 import { type Runner, fetchSteps, query, stepsQuery } from '../src/github.ts';
 import type { RawPullRequest } from '../src/model.ts';
-import { FAILURES_BEFORE_NOTICE, NETWORK_FAILURES_BEFORE_NOTICE, statusText, Store, Watcher, watchPush } from '../src/watcher.ts';
+import { FAILURES_BEFORE_NOTICE, NETWORK_FAILURES_BEFORE_NOTICE, RATE_LIMIT_FAILURES_BEFORE_NOTICE, statusText, Store, Watcher, watchPush } from '../src/watcher.ts';
 import { commit, FakeGitHub, gitWorld, jobsOf, pr, REFUSED_JOBS, rollup, run, running, tempDir, type Job } from './fixtures.ts';
 
 const setup = () => {
@@ -907,6 +907,18 @@ test('a network blip does not wake the agent; a network outage that lasts does, 
   assert.match(notices[0].text, new RegExp(`Polling failed ${NETWORK_FAILURES_BEFORE_NOTICE} times in a row`));
   gh.fail = undefined;
   assert.equal((await watcher.poll()).notices.length, 0);
+});
+
+test('an API rate limit that resets within the hour does not wake the agent', async () => {
+  const { gh, watcher } = setup();
+  gh.set(pr(1));
+  await watcher.watch('o/r');
+  gh.fail = 'GraphQL: API rate limit already exceeded for user ID 1.';
+  const notices = [];
+  for (let i = 0; i < RATE_LIMIT_FAILURES_BEFORE_NOTICE - 1; i++) notices.push(...(await watcher.poll()).notices);
+  assert.equal(notices.length, 0, 'a rate limit that heals within the hour is not news');
+  notices.push(...(await watcher.poll()).notices);
+  assert.equal(notices.length, 1, 'a limit that outlasts the reset is announced once');
 });
 
 test('an outage that starts as a network error and turns into an HTTP error is still announced', async () => {
