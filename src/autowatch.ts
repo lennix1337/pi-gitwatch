@@ -66,11 +66,11 @@ const WITH_VALUE = new Set(['-o', '--push-option', '--repo', '--receive-pack', '
  */
 export function pushes(command: string, cwd: string): Push[] {
   const found: Push[] = [];
-  let dir = cwd;
+  let dir: string | undefined = cwd;
   for (const segment of segments(command)) {
     const words = tokens(segment);
-    if (words[0] === 'cd' && words[1]) dir = within(dir, words[1]);
-    else if (words[0] === 'git') {
+    if (words[0] === 'cd' && words[1]) dir = dir === undefined || unexpanded(words[1]) ? undefined : within(dir, words[1]);
+    else if (words[0] === 'git' && dir !== undefined) {
       const push = gitPush(words, dir);
       if (push) found.push(push);
     }
@@ -123,6 +123,8 @@ export const nativePath = (path: string, platform: string = process.platform) =>
   platform === 'win32' ? path.replace(/^\/([A-Za-z])(?:\/|$)/, (_, drive: string) => `${drive.toUpperCase()}:/`) : path;
 // external: Git Bash expands home paths before git executes.
 const home = (path: string) => path.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|\\|$)/, () => homedir().replace(/\\/g, '/'));
+// external: the shell expands variables and substitutions only when it runs, so such a folder is unknown here.
+const unexpanded = (path: string) => /[$`]/.test(home(path));
 const within = (dir: string, path: string) => {
   const native = nativePath(home(path));
   return isAbsolute(native) || /^[A-Za-z]:[\\/]/.test(native) ? native : resolve(dir, native);
@@ -132,7 +134,10 @@ const within = (dir: string, path: string) => {
 function gitPush(words: string[], dir: string): Push | undefined {
   let at = 1, here = dir;
   while (words[at]?.startsWith('-')) {
-    if (words[at] === '-C' && words[at + 1]) here = within(here, words[at + 1]);
+    if (words[at] === '-C' && words[at + 1]) {
+      if (unexpanded(words[at + 1])) return undefined;
+      here = within(here, words[at + 1]);
+    }
     at += words[at] === '-C' || words[at] === '-c' ? 2 : 1;
   }
   const args = words.slice(at + 1);
