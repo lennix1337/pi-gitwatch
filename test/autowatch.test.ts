@@ -18,6 +18,12 @@ test('git push is found with its directory, remote and branch', () => {
   assert.deepEqual(pushes('git push -o ci.skip origin +fix', '/w'), [{ dir: '/w', remote: 'origin', branch: 'fix' }]);
 });
 
+test('a push in a folder named by an unexpanded shell variable is skipped, not followed in a wrong folder', () => {
+  assert.deepEqual(pushes('bump(){ d=$1; cd /tmp/rel/$d && git push -q origin main; }; bump a', '/w'), []);
+  assert.deepEqual(pushes('git -C "$(pwd)/x" push origin main', '/w'), []);
+  assert.deepEqual(pushes('cd $HOME/repo && git push origin main', '/w'), [{ dir: resolve(homedir(), 'repo').replace(/\\/g, '/'), remote: 'origin', branch: 'main' }]);
+});
+
 // external: Node on Windows does not interpret Git Bash /c paths as drive paths.
 
 test('a Git Bash drive path names the Windows folder git runs in', () => {
