@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import extension, { Lease, MESSAGE_TYPE } from '../src/index.ts';
@@ -585,6 +585,20 @@ test('a merge this session makes with gh pr merge is recorded from bash: its own
   assert.equal(h.sent.length, 1);
   assert.match(h.sent[0].message.content, /#101 merged bbbb0011/);
   assert.doesNotMatch(h.sent[0].message.content, /#100/);
+});
+
+
+test('a merge that cannot be recorded warns once and leaves the bash result untouched', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+  const h = harness();
+  h.gh.set(pr(100, { mergeStateStatus: 'CLEAN' }));
+  await h.call({ action: 'watch', repo: 'o/r', prs: [100] });
+  chmodSync(h.dir, 0o500);
+  try {
+    const result = await h.handlers.get('tool_result')!({ toolName: 'bash', isError: false, input: { command: 'gh pr merge 100 --repo o/r --squash' }, content: [] }, { mode: 'tui', cwd: h.dir });
+    assert.equal(result, undefined);
+  } finally { chmodSync(h.dir, 0o700); }
+  assert.equal(h.warnings.length, 1);
+  assert.match(h.warnings[0], /could not record a merge made here/);
 });
 
 
