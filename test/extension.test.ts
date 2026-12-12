@@ -471,6 +471,19 @@ test('a script that names no clone for a repository that is not a loaded package
   assert.deepEqual(h.sent[0].options, { triggerTurn: true, deliverAs: 'steer' });
 });
 
+test('a follow request survives a network failure and is dropped when its PR does not exist', async () => {
+  const h = harness();
+  requestFollow(h.dir, { repo: 'o/r', pr: 7 });
+  h.gh.fail = 'gh: network unreachable';
+  await h.fire();
+  assert.equal(pendingFollows(h.dir).length, 1, 'a network failure keeps the request for the next poll');
+  assert.match(h.warnings.join('\n'), /could not follow o\/r #7 asked by another process \(gh: network unreachable\)/);
+  h.gh.fail = undefined;
+  await h.fire();
+  assert.deepEqual(pendingFollows(h.dir), [], 'a PR that does not exist is dropped');
+  assert.match(h.warnings.join('\n'), /could not follow o\/r #7 asked by another process \(Not found in o\/r: #7\.\)/);
+});
+
 test('a malformed follow request is dropped without blocking the poll', async () => {
   const h = harness();
   requestFollow(h.dir, { repo: 'not a repo', pr: 1 });
