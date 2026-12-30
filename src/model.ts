@@ -65,7 +65,7 @@ export type EventKind = 'opened' | 'merged' | 'closed' | 'reopened' | 'push' | '
 /** `pr` is 0 for branch and watcher events; `branch` names the branch of a branch event.
  * `head` is the merged PR head commit, so local branches still pointing at it can be cleaned. */
 export interface WatchEvent {
-  pr: number; branch?: string; kind: EventKind; text: string; wake: boolean; head?: string;
+  pr: number; branch?: string; kind: EventKind; text: string; wake: boolean; head?: string; headBranch?: string;
   /** A merge: the PR had auto-merge queued, so the merge was expected and may be reported quietly once nothing is left to do. */
   auto?: true;
 }
@@ -218,7 +218,7 @@ export function diff(prev: Snapshot | undefined, cur: Snapshot, autofixHeadChang
 
   if (!prev) return cur.state === 'OPEN' ? [{ pr, kind: 'opened', text: `opened by ${cur.author}`, wake: false }] : [];
   if (cur.state !== prev.state) {
-    if (cur.state === 'MERGED') return [{ pr, kind: 'merged', text: `merged${cur.mergeCommit ? ` ${cur.mergeCommit}` : ''}`, wake: true, head: cur.head, ...prev.auto ? { auto: true as const } : {} }];
+    if (cur.state === 'MERGED') return [{ pr, kind: 'merged', text: `merged${cur.mergeCommit ? ` ${cur.mergeCommit}` : ''}`, wake: true, head: cur.head, ...cur.branch ? { headBranch: cur.branch } : {}, ...prev.auto ? { auto: true as const } : {} }];
     if (cur.state === 'CLOSED') return [{ pr, kind: 'closed', text: 'closed without merge', wake: true }];
     return [{ pr, kind: 'reopened', text: 'reopened', wake: true }];
   }

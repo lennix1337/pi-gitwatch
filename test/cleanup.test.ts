@@ -48,6 +48,13 @@ test('a merged head cleans its plain branch and clean worktree, and keeps dirty,
   assert.ok(lines.some(l => l.startsWith('kept wt-dirty:')), lines.join('\n'));
 });
 
+test('another branch just started at the merged head keeps its worktree', async () => {
+  const { dir, head, clean, git } = repo();
+  await cleanupLines(gitRunner, { clone: dir, events: [{ kind: 'merged', pr: 1, head, headBranch: 'done' }] });
+  assert.equal(existsSync(clean), true);
+  assert.deepEqual(git('branch', '--list', 'done', 'wt-done', '--format=%(refname:short)'), 'wt-done');
+});
+
 test('long-lived branches are never removed, even at the merged head', async () => {
   const { dir, head, git } = repo();
   git('branch', '-f', 'develop', head);

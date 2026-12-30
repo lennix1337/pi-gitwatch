@@ -25,16 +25,17 @@ export function parseWorktrees(porcelain: string): Worktree[] {
 }
 
 /**
- * After a PR merged, removes the local branches of `clone` that still point exactly at its head commit (so every commit
- * they hold is in the merged PR), and the linked worktree that has one checked out. Git refuses to remove a worktree
+ * After a PR merged, removes its local branch `own` in `clone` when it still points exactly at its head commit (so every
+ * commit it holds is in the merged PR), and the linked worktree that has it checked out. Another branch at that commit is
+ * work just started on top of the PR. Without `own`, every branch at that commit goes. Git refuses to remove a worktree
  * with modified or untracked files, so uncommitted work is kept; a worktree whose folder is already gone is pruned; the main worktree's branch and long-lived branches are
  * kept too. Returns one line per branch found.
  */
-export async function cleanMerged(git: GitRunner, clone: string, head: string): Promise<string[]> {
+export async function cleanMerged(git: GitRunner, clone: string, head: string, own?: string): Promise<string[]> {
   // external: A contributor PR head not fetched locally has no local branch to clean.
   try { await git(['rev-parse', '--verify', '--quiet', `${head}^{commit}`], clone); } catch { return []; }
   const refs = await git(['for-each-ref', '--points-at', head, '--format=%(refname:short)', 'refs/heads'], clone);
-  const branches = refs.split(/\r?\n/).map(b => b.trim()).filter(b => b && !PROTECTED.has(b));
+  const branches = refs.split(/\r?\n/).map(b => b.trim()).filter(b => b && !PROTECTED.has(b) && (!own || b === own));
   if (!branches.length) return [];
   const trees = parseWorktrees(await git(['worktree', 'list', '--porcelain'], clone));
   // external: A linked worktree may itself be removed during cleanup.
@@ -134,7 +135,7 @@ export interface CleanupOptions { packages?: string[] }
  * branch or worktree, a skipped or failed fast-forward, a loaded package that is not live until Pi reloads). A clone
  * the agent already removed cannot be cleaned: that is `left`. Never throws.
  */
-export async function cleanupLines(git: GitRunner, notice: { clone?: string; events: { kind: string; pr: number; head?: string }[] }, options: CleanupOptions = {}): Promise<CleanupLine[]> {
+export async function cleanupLines(git: GitRunner, notice: { clone?: string; events: { kind: string; pr: number; head?: string; headBranch?: string }[] }, options: CleanupOptions = {}): Promise<CleanupLine[]> {
   if (!notice.clone) return [];
   const merged = notice.events.filter(e => e.kind === 'merged' && e.head);
   if (!merged.length) return [];
@@ -148,7 +149,7 @@ export async function cleanupLines(git: GitRunner, notice: { clone?: string; eve
   for (const text of await switchMergedBranch(git, main, merged.map(e => e.head!)) ?? []) lines.push({ pr, text });
   for (const e of merged) {
     try {
-      for (const text of await cleanMerged(git, clone, e.head!)) lines.push({ pr: e.pr, text, ...text.startsWith('removed ') || STAYS_QUIET.test(text) ? {} : { left: true as const } });
+      for (const text of await cleanMerged(git, clone, e.head!, e.headBranch)) lines.push({ pr: e.pr, text, ...text.startsWith('removed ') || STAYS_QUIET.test(text) ? {} : { left: true as const } });
     } catch (error) { lines.push({ pr: e.pr, text: `cleanup skipped: ${lastLine(error)}`, left: true }); }
   }
 
