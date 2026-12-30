@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gitRunner } from '../src/autowatch.ts';
@@ -8,23 +8,30 @@ import { cleanMerged, cleanupLines } from '../src/cleanup.ts';
 import { tempDir } from './fixtures.ts';
 
 
-function repo() {
+const gitIn = (dir: string) => (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+
+const sharedRepo = (() => {
   const dir = tempDir();
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+  const git = gitIn(dir);
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 't@example.com'); git('config', 'user.name', 't');
   writeFileSync(join(dir, 'a.txt'), '1'); git('add', '.'); git('commit', '-qm', 'base');
   git('checkout', '-q', '-b', 'done'); writeFileSync(join(dir, 'a.txt'), '2'); git('commit', '-qam', 'feature');
   const head = git('rev-parse', 'HEAD');
-  git('branch', 'wt-done'); git('branch', 'wt-dirty'); git('branch', 'ahead');
-  git('checkout', '-q', 'main');
+  git('branch', 'wt-done'); git('branch', 'wt-dirty');
+  git('checkout', '-q', '-b', 'ahead');
+  writeFileSync(join(dir, 'b.txt'), 'later'); git('add', 'b.txt'); git('commit', '-qm', 'later'); git('checkout', '-q', 'main');
+  return { dir, head };
+})();
+
+function repo() {
+  const dir = tempDir();
+  cpSync(sharedRepo.dir, dir, { recursive: true });
+  const git = gitIn(dir), { head } = sharedRepo;
   const clean = join(dir, 'worktrees', 'clean'), dirty = join(dir, 'worktrees', 'dirty');
   git('worktree', 'add', '-q', clean, 'wt-done');
   git('worktree', 'add', '-q', dirty, 'wt-dirty');
   writeFileSync(join(dirty, 'wip.txt'), 'uncommitted');
-
-  git('checkout', '-q', 'ahead');
-  writeFileSync(join(dir, 'b.txt'), 'later'); git('add', 'b.txt'); git('commit', '-qm', 'later'); git('checkout', '-q', 'main');
   return { dir, head, clean, dirty, git };
 }
 

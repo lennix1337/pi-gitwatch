@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Runner } from '../src/github.ts';
@@ -111,7 +111,24 @@ export const run = (cwd: string, ...args: string[]) => execFileSync('git', args,
  */
 export function gitWorld() {
   const root = tempDir();
-  const origin = join(root, 'origin.git'), main = join(root, 'main'), other = join(root, 'other');
+  const { main, other, origin } = worldPaths(root);
+  sharedWorld ??= buildWorld();
+  cpSync(sharedWorld, root, { recursive: true });
+  for (const dir of [main, other]) {
+    const config = join(dir, '.git', 'config');
+    writeFileSync(config, readFileSync(config, 'utf8').replace(slashes(sharedWorld), slashes(root)));
+  }
+  const merge = () => { writeFileSync(join(other, 'merged.txt'), 'squash'); run(other, 'add', '.'); run(other, 'commit', '-qm', 'squash merge'); run(other, 'push', '-q', 'origin', 'main'); };
+  return { root, origin, main, other, merge };
+}
+
+let sharedWorld: string | undefined;
+const slashes = (path: string) => path.replaceAll('\\', '/');
+const worldPaths = (root: string) => ({ origin: slashes(join(root, 'origin.git')), main: join(root, 'main'), other: join(root, 'other') });
+
+function buildWorld() {
+  const root = tempDir();
+  const { main, other, origin } = worldPaths(root);
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
   execFileSync('git', ['clone', '-q', origin, main]);
   for (const dir of [main]) { run(dir, 'config', 'user.email', 't@example.com'); run(dir, 'config', 'user.name', 't'); }
@@ -119,6 +136,5 @@ export function gitWorld() {
   run(main, 'remote', 'set-head', 'origin', 'main');
   execFileSync('git', ['clone', '-q', origin, other]);
   run(other, 'config', 'user.email', 't@example.com'); run(other, 'config', 'user.name', 't');
-  const merge = () => { writeFileSync(join(other, 'merged.txt'), 'squash'); run(other, 'add', '.'); run(other, 'commit', '-qm', 'squash merge'); run(other, 'push', '-q', 'origin', 'main'); };
-  return { root, origin, main, other, merge };
+  return root;
 }
