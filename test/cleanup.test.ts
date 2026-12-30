@@ -10,8 +10,7 @@ import { tempDir } from './fixtures.ts';
 
 const gitIn = (dir: string) => (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
 
-/** Built once: each test copies it and adds its own worktrees, whose links hold absolute paths. */
-const template = (() => {
+const sharedRepo = (() => {
   const dir = tempDir();
   const git = gitIn(dir);
   git('init', '-q', '-b', 'main');
@@ -27,8 +26,8 @@ const template = (() => {
 
 function repo() {
   const dir = tempDir();
-  cpSync(template.dir, dir, { recursive: true });
-  const git = gitIn(dir), { head } = template;
+  cpSync(sharedRepo.dir, dir, { recursive: true });
+  const git = gitIn(dir), { head } = sharedRepo;
   const clean = join(dir, 'worktrees', 'clean'), dirty = join(dir, 'worktrees', 'dirty');
   git('worktree', 'add', '-q', clean, 'wt-done');
   git('worktree', 'add', '-q', dirty, 'wt-dirty');

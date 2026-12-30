@@ -112,21 +112,20 @@ export const run = (cwd: string, ...args: string[]) => execFileSync('git', args,
 export function gitWorld() {
   const root = tempDir();
   const { main, other, origin } = worldPaths(root);
-  worldTemplate ??= buildWorld();
-  cpSync(worldTemplate, root, { recursive: true });
+  sharedWorld ??= buildWorld();
+  cpSync(sharedWorld, root, { recursive: true });
   for (const dir of [main, other]) {
     const config = join(dir, '.git', 'config');
-    writeFileSync(config, readFileSync(config, 'utf8').replace(slashes(worldTemplate), slashes(root)));
+    writeFileSync(config, readFileSync(config, 'utf8').replace(slashes(sharedWorld), slashes(root)));
   }
   const merge = () => { writeFileSync(join(other, 'merged.txt'), 'squash'); run(other, 'add', '.'); run(other, 'commit', '-qm', 'squash merge'); run(other, 'push', '-q', 'origin', 'main'); };
   return { root, origin, main, other, merge };
 }
 
-let worldTemplate: string | undefined;
+let sharedWorld: string | undefined;
 const slashes = (path: string) => path.replaceAll('\\', '/');
 const worldPaths = (root: string) => ({ origin: slashes(join(root, 'origin.git')), main: join(root, 'main'), other: join(root, 'other') });
 
-/** Built once per test file: each test copies it instead of running a dozen git processes. */
 function buildWorld() {
   const root = tempDir();
   const { main, other, origin } = worldPaths(root);
