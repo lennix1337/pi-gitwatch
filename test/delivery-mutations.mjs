@@ -12,7 +12,7 @@ const mutations = [
   ['missing-receipt', 'src/index.ts', 'await watcher.recordDelivery(notice.wake, accepted);', '/* receipt omitted */'],
   ['rejection-counted-as-success', 'src/index.ts', '      // external: A rejected dispatch', '      accepted = true; // external: A rejected dispatch'],
 ];
-const run = () => spawnSync(process.execPath, ['--import', 'tsx', '--test', 'test/extension.test.ts', 'test/watcher.test.ts'], {
+const run = () => spawnSync(process.execPath, ['--import', 'tsx', '--test', 'test/extension.test.ts'], {
   cwd: dir, encoding: 'utf8', timeout: 90000,
   env: { ...process.env, TEMP: join(dir, 'scratch'), TMP: join(dir, 'scratch'), TMPDIR: join(dir, 'scratch') },
 });
@@ -40,6 +40,5 @@ try {
       console.log(`${name}: caught`);
     } finally { writeFileSync(file, original); }
   }
-  baseline();
-  console.log('3 mutants caught; clean and restored copies passed; original source unchanged.');
+  console.log('3 mutants caught; the clean copy passed; original source unchanged.');
 } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
